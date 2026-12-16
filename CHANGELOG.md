@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.3](https://github.com/deadnews/rss2tg/compare/v0.3.2...v0.3.3) - 2026-12-16
+
+### Chores
+
+- _(goreleaser)_ drop the changelog from release notes - ([94b0b7d](https://github.com/deadnews/rss2tg/commit/94b0b7d79c66c4352c702409240618be9b2d65eb))
+- _(make)_ run `govulncheck` after updating deps - ([20eed52](https://github.com/deadnews/rss2tg/commit/20eed52701b17f3468a3ed867cd20362910f04d8))
+- set `restart: no` on dev services - ([c7e2752](https://github.com/deadnews/rss2tg/commit/c7e2752f17104d4c025476d18411991c35674f6e))
+
+### Dependencies
+
+- update - ([0470079](https://github.com/deadnews/rss2tg/commit/047007936f4a8b559304813377e49db852a25c2c))
+
 ## [0.3.2](https://github.com/deadnews/rss2tg/compare/v0.3.1...v0.3.2) - 2026-11-16
 
 ### Bug fixes
