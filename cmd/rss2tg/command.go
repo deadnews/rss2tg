@@ -320,17 +320,14 @@ func (bot *Bot) handleUnsub(ctx context.Context, s scope, args []string) {
 }
 
 func (bot *Bot) handleList(ctx context.Context, s scope) {
-	if s.private {
-		bot.listAllSubs(ctx, s)
-		return
-	}
-
 	var subs []store.ChatFeed
 	var err error
-	// From a forum's General topic, list every topic's subs.
-	if s.general {
+	switch {
+	case s.private:
+		subs, err = bot.store.AllSubs()
+	case s.general:
 		subs, err = bot.store.ChatSubs(s.chatID)
-	} else {
+	default:
 		subs, err = bot.store.ListSubs(s.chatID, s.threadID)
 	}
 	if err != nil {
@@ -344,6 +341,10 @@ func (bot *Bot) handleList(ctx context.Context, s scope) {
 		return
 	}
 
+	if s.private {
+		bot.reply(ctx, s, bot.renderByChat(ctx, subs))
+		return
+	}
 	var b strings.Builder
 	for i := range subs {
 		if i > 0 {
@@ -355,19 +356,7 @@ func (bot *Bot) handleList(ctx context.Context, s scope) {
 	bot.reply(ctx, s, b.String())
 }
 
-// listAllSubs replies with every subscription across all chats, grouped by chat.
-func (bot *Bot) listAllSubs(ctx context.Context, s scope) {
-	subs, err := bot.store.AllSubs()
-	if err != nil {
-		slog.Error("Failed to list subscriptions", "error", err)
-		bot.reply(ctx, s, "Failed to list subscriptions.")
-		return
-	}
-	if len(subs) == 0 {
-		bot.reply(ctx, s, "No subscriptions.")
-		return
-	}
-
+func (bot *Bot) renderByChat(ctx context.Context, subs []store.ChatFeed) string {
 	slices.SortFunc(subs, func(a, b store.ChatFeed) int {
 		return cmp.Or(
 			cmp.Compare(a.ChatID, b.ChatID),
@@ -376,7 +365,6 @@ func (bot *Bot) listAllSubs(ctx context.Context, s scope) {
 		)
 	})
 
-	labels := make(map[int64]string)
 	var b strings.Builder
 	for i := range subs {
 		cf := &subs[i]
@@ -385,29 +373,24 @@ func (bot *Bot) listAllSubs(ctx context.Context, s scope) {
 				b.WriteString("\n")
 			}
 			b.WriteString("● <b>")
-			b.WriteString(html.EscapeString(bot.chatLabel(ctx, labels, cf.ChatID)))
+			b.WriteString(html.EscapeString(bot.chatLabel(ctx, cf.ChatID)))
 			b.WriteString("</b>\n")
 		}
 		b.WriteString("\n")
 		writeSub(&b, &cf.Sub)
 	}
-
-	bot.reply(ctx, s, b.String())
+	return b.String()
 }
 
 // chatLabel resolves a chat's title, or its numeric ID when unavailable.
-func (bot *Bot) chatLabel(ctx context.Context, cache map[int64]string, chatID int64) string {
-	if label, ok := cache[chatID]; ok {
-		return label
-	}
-	label := strconv.FormatInt(chatID, 10)
-	if chat, err := bot.tg.GetChat(ctx, chatID); err != nil {
+func (bot *Bot) chatLabel(ctx context.Context, chatID int64) string {
+	id := strconv.FormatInt(chatID, 10)
+	chat, err := bot.tg.GetChat(ctx, chatID)
+	if err != nil {
 		slog.Warn("Failed to resolve chat title", "chat_id", chatID, "error", err)
-	} else if chat.Title != "" {
-		label = chat.Title
+		return id
 	}
-	cache[chatID] = label
-	return label
+	return cmp.Or(chat.Title, id)
 }
 
 // resolveFeedURL derives the stored key /sub and /unsub must agree on.

@@ -409,112 +409,88 @@ func TestHandleUnsubNoArgs(t *testing.T) {
 	assert.Contains(t, sent[0].Text, "Usage")
 }
 
-func TestHandleList(t *testing.T) {
-	tb := newTestCmdBot(t)
-
-	_, err := tb.store.AddSub(100, 0, &store.Sub{URL: "https://a.com/feed", Format: "link"})
-	require.NoError(t, err)
-	_, err = tb.store.AddSub(100, 0, &store.Sub{URL: "https://b.com/feed", Format: "pw"})
-	require.NoError(t, err)
-
-	tb.command(t, "/list")
-
-	sent := tb.getSent()
-	require.Len(t, sent, 1)
-	assert.Contains(t, sent[0].Text, "https://a.com/feed")
-	assert.Contains(t, sent[0].Text, "https://b.com/feed")
-}
-
-func TestHandleListFromForumGeneralAggregates(t *testing.T) {
-	tb := newTestCmdBot(t)
-
-	_, err := tb.store.AddSub(100, 0, &store.Sub{URL: "https://a.com/feed", Format: "link"})
-	require.NoError(t, err)
-	_, err = tb.store.AddSub(100, 5, &store.Sub{URL: "https://b.com/feed", Format: "pw"})
-	require.NoError(t, err)
-
-	tb.bot.handleCommand(t.Context(), &telegram.Message{
-		From: &telegram.User{ID: 42},
-		Chat: telegram.Chat{ID: 100, IsForum: true},
-		Text: "/list",
-	})
-
-	sent := tb.getSent()
-	require.Len(t, sent, 1)
-	assert.Contains(t, sent[0].Text, "https://a.com/feed")
-	assert.Contains(t, sent[0].Text, "https://b.com/feed")
-}
-
-func TestHandleListFromForumTopicStaysScoped(t *testing.T) {
-	tb := newTestCmdBot(t)
-
-	_, err := tb.store.AddSub(100, 5, &store.Sub{URL: "https://a.com/feed", Format: "link"})
-	require.NoError(t, err)
-	_, err = tb.store.AddSub(100, 9, &store.Sub{URL: "https://b.com/feed", Format: "pw"})
-	require.NoError(t, err)
-
-	tb.bot.handleCommand(t.Context(), &telegram.Message{
-		From:            &telegram.User{ID: 42},
-		Chat:            telegram.Chat{ID: 100, IsForum: true},
-		MessageThreadID: 5,
-		IsTopicMessage:  true,
-		Text:            "/list",
-	})
-
-	sent := tb.getSent()
-	require.Len(t, sent, 1)
-	assert.Contains(t, sent[0].Text, "https://a.com/feed")
-	assert.NotContains(t, sent[0].Text, "https://b.com/feed")
-}
-
-func TestHandleListInPrivateListsEveryChat(t *testing.T) {
+func TestHandleListReply(t *testing.T) {
 	tb := newTestCmdBot(t)
 	tb.serveChat(map[int64]string{-100: "News Group", -200: "Dev Group"})
 
-	_, err := tb.store.AddSub(-100, 0, &store.Sub{URL: "https://a.com/feed", Format: "link"})
-	require.NoError(t, err)
-	_, err = tb.store.AddSub(-100, 5, &store.Sub{URL: "https://b.com/feed", Format: "pw"})
-	require.NoError(t, err)
-	_, err = tb.store.AddSub(-200, 0, &store.Sub{URL: "https://c.com/feed", Format: "text"})
-	require.NoError(t, err)
+	for _, cf := range []store.ChatFeed{
+		{ChatID: -100, URL: "https://a.com/feed", Title: "Zeta", Format: "link"},
+		{ChatID: -100, URL: "https://b.com/feed", Format: "pw"},
+		{ChatID: -100, ThreadID: 5, URL: "https://c.com/feed", Title: "Alpha", Format: "quote"},
+		{ChatID: -200, URL: "https://d.com/feed", Title: "Beta", Format: "text"},
+	} {
+		_, err := tb.store.AddSub(cf.ChatID, cf.ThreadID, &cf.Sub)
+		require.NoError(t, err)
+	}
 
-	tb.bot.handleCommand(t.Context(), &telegram.Message{
-		From: &telegram.User{ID: 42},
-		Chat: telegram.Chat{ID: 42, Type: "private"},
-		Text: "/list",
-	})
+	tests := []struct {
+		name     string
+		chat     telegram.Chat
+		threadID int
+		want     string
+	}{
+		{
+			name: "group lists its own subs",
+			chat: telegram.Chat{ID: -200},
+			want: `<b>Beta</b>
+<code>/sub https://d.com/feed text</code>
+`,
+		},
+		{
+			name:     "topic lists just its own subs",
+			chat:     telegram.Chat{ID: -100, IsForum: true},
+			threadID: 5,
+			want: `<b>Alpha</b>
+<code>/sub https://c.com/feed quote</code>
+`,
+		},
+		{
+			name: "general lists every topic in topic order",
+			chat: telegram.Chat{ID: -100, IsForum: true},
+			want: `<b>Zeta</b>
+<code>/sub https://a.com/feed link</code>
 
-	sent := tb.getSent()
-	require.Len(t, sent, 1)
-	assert.Equal(t, 0, sent[0].ThreadID)
-	msg := sent[0].Text
-	assert.Contains(t, msg, "<b>News Group</b>")
-	assert.Contains(t, msg, "<b>Dev Group</b>")
-	assert.Contains(t, msg, "https://a.com/feed")
-	assert.Contains(t, msg, "https://b.com/feed")
-	assert.Contains(t, msg, "https://c.com/feed")
+<code>/sub https://b.com/feed pw</code>
 
-	assert.Equal(t, 1, strings.Count(msg, "News Group"), "chat header appears once, not per topic")
-}
+<b>Alpha</b>
+<code>/sub https://c.com/feed quote</code>
+`,
+		},
+		{
+			name: "private lists every chat by title",
+			chat: telegram.Chat{ID: 42, Type: "private"},
+			want: `● <b>Dev Group</b>
 
-func TestHandleListInPrivateShowsFeedTitles(t *testing.T) {
-	tb := newTestCmdBot(t)
-	tb.serveChat(map[int64]string{-100: "News Group"})
+<b>Beta</b>
+<code>/sub https://d.com/feed text</code>
 
-	_, err := tb.store.AddSub(-100, 0, &store.Sub{URL: "https://a.com/feed", Title: "Feed A", Format: "link"})
-	require.NoError(t, err)
+● <b>News Group</b>
 
-	tb.bot.handleCommand(t.Context(), &telegram.Message{
-		From: &telegram.User{ID: 42},
-		Chat: telegram.Chat{ID: 42, Type: "private"},
-		Text: "/list",
-	})
+<code>/sub https://b.com/feed pw</code>
 
-	sent := tb.getSent()
-	require.Len(t, sent, 1)
-	assert.Contains(t, sent[0].Text, "<b>News Group</b>")
-	assert.Contains(t, sent[0].Text, "<b>Feed A</b>")
-	assert.Contains(t, sent[0].Text, "<code>/sub https://a.com/feed link</code>")
+<b>Alpha</b>
+<code>/sub https://c.com/feed quote</code>
+
+<b>Zeta</b>
+<code>/sub https://a.com/feed link</code>
+`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tb.resetSent()
+			tb.bot.handleCommand(t.Context(), &telegram.Message{
+				From:            &telegram.User{ID: 42},
+				Chat:            tt.chat,
+				MessageThreadID: tt.threadID,
+				IsTopicMessage:  tt.threadID != 0,
+				Text:            "/list",
+			})
+
+			want := []sentMessage{{ChatID: tt.chat.ID, ThreadID: tt.threadID, Text: tt.want}}
+			assert.Equal(t, want, tb.getSent())
+		})
+	}
 }
 
 func TestHandleListInPrivateFallsBackToChatID(t *testing.T) {
