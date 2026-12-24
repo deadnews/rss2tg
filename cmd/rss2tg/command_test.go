@@ -639,8 +639,24 @@ func TestParseSubArgs(t *testing.T) {
 			ok: true,
 		},
 		{
+			name: "filter term may contain a colon",
+			args: []string{"exclude:re:zero"},
+			want: store.Sub{Format: formatLink, Exclude: []string{"re:zero"}},
+			ok:   true,
+		},
+		{
 			name: "empty filter rejected",
 			args: []string{"exclude:,"},
+			ok:   false,
+		},
+		{
+			name: "filter without a colon rejected",
+			args: []string{"exclude"},
+			ok:   false,
+		},
+		{
+			name: "flag with a value rejected",
+			args: []string{"shorts:yes"},
 			ok:   false,
 		},
 		{

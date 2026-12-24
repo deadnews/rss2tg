@@ -28,13 +28,6 @@ const (
 	formatQuote   = "quote"
 )
 
-var validFormats = map[string]bool{
-	formatLink:    true,
-	formatPreview: true,
-	formatText:    true,
-	formatQuote:   true,
-}
-
 const (
 	subSyntax   = "/sub &lt;url&gt; [link|pw|text|quote] [shorts] [nolive] [latest] [exclude:w1,w2] [include:w1,w2]"
 	unsubSyntax = "/unsub &lt;url&gt;"
@@ -127,38 +120,30 @@ const (
 	unsubUsage = "Usage: " + unsubSyntax
 )
 
-const (
-	prefixExclude = "exclude:"
-	prefixInclude = "include:"
-)
-
 // parseSubArgs parses optional /sub flags in any order, leaving URL and Title unset.
 func parseSubArgs(args []string) (store.Sub, bool) {
 	sub := store.Sub{Format: formatLink}
 	for _, arg := range args {
-		switch {
-		case arg == "shorts":
-			sub.Shorts = true
-		case arg == "nolive":
-			sub.NoLive = true
-		case arg == "latest":
-			sub.Latest = true
-		case validFormats[arg]:
+		switch arg {
+		case formatLink, formatPreview, formatText, formatQuote:
 			sub.Format = arg
-		case strings.HasPrefix(arg, prefixExclude):
-			words, ok := parseFilterArg(arg[len(prefixExclude):])
-			if !ok {
-				return store.Sub{}, false
-			}
-			sub.Exclude = words
-		case strings.HasPrefix(arg, prefixInclude):
-			words, ok := parseFilterArg(arg[len(prefixInclude):])
-			if !ok {
-				return store.Sub{}, false
-			}
-			sub.Include = words
+		case "shorts":
+			sub.Shorts = true
+		case "nolive":
+			sub.NoLive = true
+		case "latest":
+			sub.Latest = true
 		default:
-			return store.Sub{}, false
+			key, raw, _ := strings.Cut(arg, ":")
+			terms, ok := parseFilterArg(raw)
+			switch {
+			case ok && key == "exclude":
+				sub.Exclude = terms
+			case ok && key == "include":
+				sub.Include = terms
+			default:
+				return store.Sub{}, false
+			}
 		}
 	}
 	return sub, true
