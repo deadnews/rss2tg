@@ -204,7 +204,6 @@ func TestFetchVideoInfo(t *testing.T) {
 		defer func() { apiURL = orig }()
 
 		_, err := FetchVideoInfo(t.Context(), "test-key", "abc")
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "403")
+		require.ErrorContains(t, err, "403")
 	})
 }

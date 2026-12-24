@@ -48,7 +48,6 @@ func TestGetMe(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 			assert.Contains(t, r.URL.Path, "/bottest-token/getMe")
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[User]{
 				OK:     true,
 				Result: User{ID: 123, Username: "testbot"},
@@ -63,7 +62,6 @@ func TestGetMe(t *testing.T) {
 
 	t.Run("error response", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[User]{
 				OK:   false,
 				Desc: "Unauthorized",
@@ -71,8 +69,7 @@ func TestGetMe(t *testing.T) {
 		})
 
 		_, err := c.GetMe(t.Context())
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "Unauthorized")
+		require.ErrorContains(t, err, "Unauthorized")
 	})
 }
 
@@ -83,7 +80,6 @@ func TestGetUpdates(t *testing.T) {
 			assert.Equal(t, "1", r.URL.Query().Get("offset"))
 			assert.Equal(t, "30", r.URL.Query().Get("timeout"))
 
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[[]Update]{
 				OK: true,
 				Result: []Update{
@@ -105,7 +101,6 @@ func TestGetUpdates(t *testing.T) {
 
 	t.Run("empty updates", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[[]Update]{OK: true, Result: []Update{}})
 		})
 
@@ -116,13 +111,11 @@ func TestGetUpdates(t *testing.T) {
 
 	t.Run("error response", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[[]Update]{OK: false, Desc: "conflict"})
 		})
 
 		_, err := c.GetUpdates(t.Context(), 0)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "conflict")
+		require.ErrorContains(t, err, "conflict")
 	})
 }
 
@@ -140,7 +133,6 @@ func TestIsChatAdmin(t *testing.T) {
 				assert.Contains(t, r.URL.Path, "/getChatMember")
 				assert.Equal(t, "100", r.URL.Query().Get("chat_id"))
 				assert.Equal(t, "42", r.URL.Query().Get("user_id"))
-				w.Header().Set("Content-Type", "application/json")
 				_ = json.NewEncoder(w).Encode(Response[ChatMember]{OK: true, Result: ChatMember{Status: status}})
 			})
 
@@ -152,13 +144,11 @@ func TestIsChatAdmin(t *testing.T) {
 
 	t.Run("error response", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[ChatMember]{OK: false, Desc: "user not found"})
 		})
 
 		_, err := c.IsChatAdmin(t.Context(), 100, 42)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "user not found")
+		require.ErrorContains(t, err, "user not found")
 	})
 }
 
@@ -177,7 +167,6 @@ func TestSendMessage(t *testing.T) {
 			assert.Equal(t, "<b>hello</b>", payload.Text)
 			assert.Nil(t, payload.LinkPreviewOptions)
 
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[json.RawMessage]{OK: true})
 		})
 
@@ -191,7 +180,6 @@ func TestSendMessage(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&payload)
 			assert.Equal(t, 7, payload.MessageThreadID)
 
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[json.RawMessage]{OK: true})
 		})
 
@@ -207,7 +195,6 @@ func TestSendMessage(t *testing.T) {
 				assert.True(t, payload.LinkPreviewOptions.IsDisabled)
 			}
 
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[json.RawMessage]{OK: true})
 		})
 
@@ -217,19 +204,16 @@ func TestSendMessage(t *testing.T) {
 
 	t.Run("error response", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[json.RawMessage]{OK: false, Desc: "chat not found"})
 		})
 
 		err := c.SendMessage(t.Context(), 100, 0, "text", false)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "chat not found")
+		require.ErrorContains(t, err, "chat not found")
 	})
 
 	t.Run("retries on rate limit", func(t *testing.T) {
 		var attempts atomic.Int32
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			if attempts.Add(1) == 1 {
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"ok":          false,
@@ -248,7 +232,6 @@ func TestSendMessage(t *testing.T) {
 
 	t.Run("rejection is a permanent APIError", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[json.RawMessage]{
 				OK: false, Desc: "Bad Request: can't parse entities",
 			})
@@ -262,7 +245,6 @@ func TestSendMessage(t *testing.T) {
 
 	t.Run("persistent rate limit stays retryable", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"ok":          false,
 				"description": "Too Many Requests: retry after 1",
@@ -278,7 +260,6 @@ func TestSendMessage(t *testing.T) {
 
 	t.Run("server error stays retryable", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[json.RawMessage]{
 				OK: false, ErrorCode: 500, Desc: "Internal Server Error: restart",
 			})
@@ -302,7 +283,6 @@ func TestCreateForumTopic(t *testing.T) {
 			assert.Equal(t, int64(100), payload.ChatID)
 			assert.Equal(t, "News", payload.Name)
 
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[ForumTopic]{
 				OK:     true,
 				Result: ForumTopic{MessageThreadID: 55, Name: "News"},
@@ -320,7 +300,6 @@ func TestCreateForumTopic(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&payload)
 			assert.Len(t, []rune(payload.Name), maxForumTopicName)
 
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[ForumTopic]{OK: true, Result: ForumTopic{MessageThreadID: 1}})
 		})
 
@@ -330,13 +309,11 @@ func TestCreateForumTopic(t *testing.T) {
 
 	t.Run("error response", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[json.RawMessage]{OK: false, Desc: "not enough rights"})
 		})
 
 		_, err := c.CreateForumTopic(t.Context(), 100, "News")
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "not enough rights")
+		require.ErrorContains(t, err, "not enough rights")
 	})
 }
 
@@ -351,7 +328,6 @@ func TestUnpinAllForumTopicMessages(t *testing.T) {
 			assert.Equal(t, int64(100), payload.ChatID)
 			assert.Equal(t, 7, payload.MessageThreadID)
 
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[json.RawMessage]{OK: true})
 		})
 
@@ -361,13 +337,11 @@ func TestUnpinAllForumTopicMessages(t *testing.T) {
 
 	t.Run("error response", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[json.RawMessage]{OK: false, Desc: "not enough rights"})
 		})
 
 		err := c.UnpinAllForumTopicMessages(t.Context(), 100, 7)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "not enough rights")
+		require.ErrorContains(t, err, "not enough rights")
 	})
 }
 
@@ -384,7 +358,6 @@ func TestSendPhoto(t *testing.T) {
 			assert.Equal(t, "<b>caption</b>", payload.Caption)
 			assert.Equal(t, "HTML", payload.ParseMode)
 
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[json.RawMessage]{OK: true})
 		})
 
@@ -394,12 +367,10 @@ func TestSendPhoto(t *testing.T) {
 
 	t.Run("error response", func(t *testing.T) {
 		c := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(Response[json.RawMessage]{OK: false, Desc: "photo too large"})
 		})
 
 		err := c.SendPhoto(t.Context(), 100, 0, "https://img.com/big.jpg", "cap")
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "photo too large")
+		require.ErrorContains(t, err, "photo too large")
 	})
 }

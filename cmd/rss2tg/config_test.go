@@ -16,8 +16,10 @@ func TestLoadConfig(t *testing.T) {
 		check   func(t *testing.T, cfg *Config)
 	}{
 		{
-			name:    "missing RSS2TG_TOKEN",
-			envVars: map[string]string{},
+			name: "missing RSS2TG_TOKEN",
+			envVars: map[string]string{
+				"RSS2TG_MANAGER": "12345",
+			},
 			wantErr: true,
 		},
 		{
@@ -79,17 +81,19 @@ func TestLoadConfig(t *testing.T) {
 		{
 			name: "custom values",
 			envVars: map[string]string{
-				"RSS2TG_TOKEN":    "456:def",
-				"RSS2TG_MANAGER":  "67890",
-				"RSS2TG_INTERVAL": "10m",
-				"RSS2TG_DB_PATH":  "/data/bot.db",
+				"RSS2TG_TOKEN":       "456:def",
+				"RSS2TG_MANAGER":     "67890",
+				"RSS2TG_INTERVAL":    "5m",
+				"RSS2TG_DB_PATH":     "/data/bot.db",
+				"RSS2TG_YOUTUBE_KEY": "yt-key",
 			},
 			check: func(t *testing.T, cfg *Config) {
 				t.Helper()
 				assert.Equal(t, "456:def", cfg.BotToken)
 				assert.Equal(t, int64(67890), cfg.Manager)
-				assert.Equal(t, 10*time.Minute, cfg.Interval)
+				assert.Equal(t, 5*time.Minute, cfg.Interval)
 				assert.Equal(t, "/data/bot.db", cfg.DBPath)
+				assert.Equal(t, "yt-key", cfg.YouTubeKey)
 			},
 		},
 	}

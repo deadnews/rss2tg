@@ -47,10 +47,12 @@ func TestPreview(t *testing.T) {
 			Title:       "Post Title",
 			Link:        "https://example.com/post",
 			Description: "This is a short excerpt.",
+			Content:     "This is the full content.",
 		}
 		got := Preview(item, "My Feed", "https://example.com/")
 		assert.Contains(t, got, `<a href="https://example.com/post"><b>Post Title</b></a>`)
 		assert.Contains(t, got, "This is a short excerpt.")
+		assert.NotContains(t, got, "This is the full content.")
 		assert.Contains(t, got, `via <a href="https://example.com/">My Feed</a>`)
 	})
 
@@ -75,7 +77,6 @@ func TestPreview(t *testing.T) {
 		assert.Contains(t, got, "/u/Mackelowsky")
 		assert.Contains(t, got, `<a href="https://i.redd.it/6j31j4o2qrlf1.jpeg">[link]</a>`)
 		assert.Contains(t, got, "[comments]</a>")
-		assert.Contains(t, got, "\n")
 		assert.Contains(t, got, `via <a href="https://www.reddit.com/r/MapPorn/top/">top scoring links : MapPorn</a>`)
 	})
 

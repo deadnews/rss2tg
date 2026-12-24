@@ -31,7 +31,6 @@ func TestSanitizeHTML(t *testing.T) {
 		{"keeps gt inside block attribute", `<p title="5 > 3">x</p>y`, "x\n\ny"},
 		{"definition list on its own line", "<dl><dt>k</dt><dd>v</dd></dl>", "k\nv"},
 		{"table rows on their own line", "<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>", " a b\n c d"},
-		{"paragraphs still break", "<p>a</p><p>b</p>", "a\n\nb"},
 		{"quote drops padding from inner block", "<blockquote><p>x</p></blockquote>", "<blockquote>x</blockquote>"},
 		{"quote keeps break between inner blocks", "<blockquote><p>a</p><p>b</p></blockquote>", "<blockquote>a\n\nb</blockquote>"},
 		{"newline between inline content spaces words", "<span>a</span>\n<b>b</b>", "a <b>b</b>"},

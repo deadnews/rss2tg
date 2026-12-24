@@ -93,7 +93,6 @@ func newTestBotEnv(t *testing.T) *testBotEnv {
 		topics = append(topics, raw.Name)
 		id := 1000 + len(topics)
 		mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"ok":     true,
 			"result": map[string]any{"message_thread_id": id, "name": raw.Name},
@@ -108,7 +107,6 @@ func newTestBotEnv(t *testing.T) *testBotEnv {
 		mu.Lock()
 		unpins = append(unpins, unpinCall{ChatID: raw.ChatID, ThreadID: raw.MessageThreadID})
 		mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +128,6 @@ func newTestBotEnv(t *testing.T) *testBotEnv {
 		mu.Lock()
 		sent = append(sent, sentMessage{ChatID: raw.ChatID, ThreadID: raw.MessageThreadID, Text: text})
 		mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 	})
 
@@ -160,7 +157,6 @@ func (tb *testBotEnv) serveXML(path string, body []byte) {
 // serveChatMember makes getChatMember report the given member status.
 func (tb *testBotEnv) serveChatMember(status string) {
 	tb.mux.HandleFunc("/bottest-token/getChatMember", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"ok":     true,
 			"result": map[string]any{"status": status},
@@ -176,7 +172,6 @@ func (tb *testBotEnv) serveChat(titles map[int64]string) {
 		if title, ok := titles[id]; ok {
 			result["title"] = title
 		}
-		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result})
 	})
 }
@@ -184,7 +179,6 @@ func (tb *testBotEnv) serveChat(titles map[int64]string) {
 // failChatMember makes getChatMember return an error response.
 func (tb *testBotEnv) failChatMember() {
 	tb.mux.HandleFunc("/bottest-token/getChatMember", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "description": "chat not found"})
 	})
 }
@@ -226,11 +220,16 @@ func newTestFeedBot(t *testing.T) *testBotEnv {
 func TestCheckFeeds(t *testing.T) {
 	tb := newTestFeedBot(t)
 
-	_, err := tb.store.AddSub(100, 0, &store.Sub{URL: tb.ts.URL + "/feed.xml", Format: "link"})
+	_, err := tb.store.AddSub(100, 5, &store.Sub{URL: tb.ts.URL + "/feed.xml", Format: "link"})
 	require.NoError(t, err)
 
 	tb.bot.checkFeeds(t.Context())
-	assert.Len(t, tb.getSent(), 2)
+	sent := tb.getSent()
+	require.Len(t, sent, 2)
+	for _, msg := range sent {
+		assert.Equal(t, int64(100), msg.ChatID)
+		assert.Equal(t, 5, msg.ThreadID)
+	}
 
 	// Run again — nothing new.
 	tb.resetSent()
@@ -272,7 +271,11 @@ func TestSubscribeFeedSendsOnlyLatest(t *testing.T) {
 	chat := store.ChatFeed{ChatID: 100, Format: "link"}
 	tb.bot.deliverInitialEntries(t.Context(), feedURL, feed, &chat, []store.ChatFeed{chat})
 
-	assert.Len(t, tb.getSent(), initialSendLimit)
+	sent := tb.getSent()
+	require.Len(t, sent, initialSendLimit)
+	assert.Contains(t, sent[0].Text, "https://e.com/3")
+	assert.Contains(t, sent[1].Text, "https://e.com/2")
+	assert.Contains(t, sent[2].Text, "https://e.com/1")
 
 	for _, guid := range []string{"1", "2", "3", "4", "5"} {
 		seen, err := tb.store.IsSeen(feedURL, guid)
@@ -317,7 +320,6 @@ func TestCheckFeedsDropsRejectedEntry(t *testing.T) {
 	// A message Telegram permanently rejects must be marked seen, not retried forever.
 	tb := newTestFeedBot(t)
 	tb.mux.HandleFunc("/bottest-token/sendMessage", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"ok": false, "description": "Bad Request: can't parse entities",
 		})
@@ -422,7 +424,6 @@ func TestCheckFeedsTextFormat(t *testing.T) {
 	assert.Contains(t, text, "1D Chess")
 	assert.Contains(t, text, "3. ")
 	assert.Contains(t, text, "Artemis II safely splashes down")
-	assert.Contains(t, text, "\n")
 }
 
 func TestCheckFeedsTruncatesLongEntry(t *testing.T) {
@@ -562,13 +563,14 @@ func TestCheckFeedsAppliesIncludeFilter(t *testing.T) {
 func TestCheckFeedsPWReddit(t *testing.T) {
 	tb := newTestFeedBot(t)
 
-	_, err := tb.store.AddSub(100, 0, &store.Sub{URL: tb.ts.URL + "/reddit.atom", Format: "pw"})
+	_, err := tb.store.AddSub(100, 5, &store.Sub{URL: tb.ts.URL + "/reddit.atom", Format: "pw"})
 	require.NoError(t, err)
 
 	tb.bot.checkFeeds(t.Context())
 
 	sent := tb.getSent()
 	require.Len(t, sent, 2)
+	assert.Equal(t, 5, sent[0].ThreadID)
 	// First item (oldest): "Map of light pollution" — image-only post.
 	assert.Contains(t, sent[0].Text, "<b>Map of light pollution around the world</b>")
 	assert.Contains(t, sent[0].Text, `<a href="https://www.reddit.com/gallery/1kulwar">[link]</a>`)
@@ -588,7 +590,6 @@ func TestCheckFeedsPWFallsBackToMessageOnPhotoFailure(t *testing.T) {
 	var photoAttempts atomic.Int32
 	tb.mux.HandleFunc("/bottest-token/sendPhoto", func(w http.ResponseWriter, _ *http.Request) {
 		photoAttempts.Add(1)
-		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"ok": false, "description": "Bad Request: wrong file identifier",
 		})

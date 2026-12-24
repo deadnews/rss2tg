@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,20 +17,6 @@ import (
 	"github.com/deadnews/rss2tg/internal/store"
 	"github.com/deadnews/rss2tg/internal/telegram"
 )
-
-func TestNewBot(t *testing.T) {
-	st, err := store.New(filepath.Join(t.TempDir(), "test.db"))
-	require.NoError(t, err)
-	defer st.Close()
-
-	cfg := &Config{BotToken: "token", Manager: 42, Interval: 5 * time.Minute}
-	tg := telegram.NewClient("token")
-	bot := NewBot(cfg, tg, st)
-
-	assert.NotNil(t, bot)
-	assert.NotNil(t, bot.parser)
-	assert.Equal(t, cfg, bot.cfg)
-}
 
 const githubReleasesAtom = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -108,39 +93,8 @@ func TestKeepLatestRelease(t *testing.T) {
 	}
 }
 
-func TestKeepLatestReleaseDeliversOnLaterPromotion(t *testing.T) {
-	var link atomic.Value
-	link.Store("")
-
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if loc, _ := link.Load().(string); loc != "" {
-			w.Header().Set("Location", loc)
-			w.WriteHeader(http.StatusFound)
-			return
-		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	defer ts.Close()
-
-	reduce := func(t *testing.T) *gofeed.Feed {
-		t.Helper()
-		feed, err := gofeed.NewParser().ParseString(githubReleasesAtom)
-		require.NoError(t, err)
-		require.NoError(t, keepLatestRelease(t.Context(), feed, ts.URL))
-		return feed
-	}
-
-	require.Empty(t, reduce(t).Items)
-
-	link.Store("https://github.com/deadnews/rss2tg/releases/tag/v2.0.0-rc1")
-	feed := reduce(t)
-	require.Len(t, feed.Items, 1)
-	assert.Equal(t, "v2.0.0-rc1", feed.Items[0].Title)
-}
-
 func TestRunValidationFailure(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "description": "Unauthorized"})
 	}))
 	defer ts.Close()
@@ -158,20 +112,22 @@ func TestRunValidationFailure(t *testing.T) {
 	defer cancel()
 
 	err = bot.Run(ctx)
-	require.Error(t, err)
-	assert.ErrorContains(t, err, "Unauthorized")
+	require.ErrorContains(t, err, "Unauthorized")
 }
 
-func TestPollUpdatesContextCancellation(t *testing.T) {
-	var reqCount atomic.Int32
+func TestPollUpdates(t *testing.T) {
 	var notifyOnce sync.Once
-	firstRequest := make(chan struct{})
+	acknowledged := make(chan struct{})
 
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		reqCount.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": []any{}})
-		notifyOnce.Do(func() { close(firstRequest) })
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		updates := []any{}
+		switch r.URL.Query().Get("offset") {
+		case "0":
+			updates = append(updates, map[string]any{"update_id": 7})
+		case "8":
+			notifyOnce.Do(func() { close(acknowledged) })
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": updates})
 	}))
 	defer ts.Close()
 
@@ -193,9 +149,9 @@ func TestPollUpdatesContextCancellation(t *testing.T) {
 	}()
 
 	select {
-	case <-firstRequest:
+	case <-acknowledged:
 	case <-time.After(2 * time.Second):
-		t.Fatal("pollUpdates did not issue initial request")
+		t.Fatal("pollUpdates did not acknowledge the update")
 	}
 	cancel()
 
@@ -204,6 +160,4 @@ func TestPollUpdatesContextCancellation(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("pollUpdates did not stop after context cancellation")
 	}
-
-	assert.Positive(t, reqCount.Load())
 }

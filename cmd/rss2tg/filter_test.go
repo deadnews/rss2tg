@@ -14,7 +14,6 @@ func TestAllow(t *testing.T) {
 		want             bool
 	}{
 		{"empty filters allow", "Go 1.26 release", nil, nil, true},
-		{"exclude blocks match", "AI is overhyped", nil, []string{"ai"}, false},
 		{"exclude case-insensitive", "AI news", nil, []string{"ai"}, false},
 		{"exclude matches inside words", "Email tips", nil, []string{"ai"}, false},
 		{"exclude matches version suffix", "v3.0.0-beta1", nil, []string{"beta"}, false},

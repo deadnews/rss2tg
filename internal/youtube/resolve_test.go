@@ -66,8 +66,7 @@ func TestFetchChannelPage(t *testing.T) {
 		defer ts.Close()
 
 		_, err := fetchChannelPage(t.Context(), ts.URL)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "404")
+		require.ErrorContains(t, err, "404")
 	})
 
 	t.Run("errors when server unreachable", func(t *testing.T) {
@@ -79,7 +78,40 @@ func TestFetchChannelPage(t *testing.T) {
 	})
 }
 
-func TestResolveURLHandleNotFound(t *testing.T) {
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestResolveURLFromChannelPage(t *testing.T) {
+	servePage := func(t *testing.T, page string) {
+		t.Helper()
+		client.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+			w := httptest.NewRecorder()
+			_, _ = w.WriteString(page)
+			return w.Result(), nil
+		})
+		t.Cleanup(func() { client.Transport = nil })
+	}
+
+	for _, path := range []string{"/@name", "/c/name", "/user/name"} {
+		t.Run(path, func(t *testing.T) {
+			servePage(t, `<meta itemprop="identifier" content="UCabc123">`)
+
+			got, err := ResolveURL(t.Context(), "https://www.youtube.com"+path)
+			require.NoError(t, err)
+			assert.Equal(t, feedURLBase+"UCabc123", got)
+		})
+	}
+
+	t.Run("page without a channel ID", func(t *testing.T) {
+		servePage(t, "<html></html>")
+
+		_, err := ResolveURL(t.Context(), "https://www.youtube.com/@name")
+		require.ErrorContains(t, err, "channel ID not found")
+	})
+}
+
+func TestResolveURLHandleOnOtherHost(t *testing.T) {
 	got, err := ResolveURL(t.Context(), "https://example.com/@somehandle")
 	require.NoError(t, err)
 	assert.Equal(t, "https://example.com/@somehandle", got)
