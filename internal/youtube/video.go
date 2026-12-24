@@ -29,7 +29,7 @@ func IsShort(link string) bool {
 type VideoInfo struct {
 	Duration       time.Duration
 	LiveStatus     string    // "none" | "upcoming" | "live"
-	ScheduledStart time.Time // zero unless LiveStatus == "upcoming"
+	ScheduledStart time.Time // zero unless scheduled
 	Stream         bool      // a broadcast
 }
 

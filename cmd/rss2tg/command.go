@@ -45,7 +45,7 @@ const helpText = `<b>Available commands:</b>
 • Shorts are filtered by default — add <code>shorts</code> to include them.
 • Live streams are included by default — add <code>nolive</code> to filter them out.
 • GitHub repo URLs auto-resolve to their releases Atom feed.
-• Add <code>latest</code> to send only releases labeled latest.
+• Add <code>latest</code> to send only the release labeled Latest.
 
 <b>Filters</b>
 • Match anywhere in the title, case-insensitively; exclude wins over include.
@@ -230,14 +230,11 @@ func (bot *Bot) forumTopicFor(ctx context.Context, s scope, feedURL, title strin
 			"Failed to create topic. The bot must be an admin with Manage Topics.")
 		return 0, false
 	}
-	// Telegram auto-pins the creation message;
-	// it is cleared reactively on the service message.
 	bot.reply(ctx, s, fmt.Sprintf("Created topic <b>%s</b>", html.EscapeString(name)))
 	return threadID, true
 }
 
-// clearTopicCreationPin removes the topic-creation service message
-// that Telegram auto-pins whenever a forum topic is created.
+// clearTopicCreationPin unpins the creation message Telegram auto-pins in every new topic.
 func (bot *Bot) clearTopicCreationPin(ctx context.Context, msg *telegram.Message) {
 	err := bot.tg.UnpinAllForumTopicMessages(ctx, msg.Chat.ID, msg.MessageThreadID)
 	if err != nil {

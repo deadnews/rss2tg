@@ -56,8 +56,7 @@ type entry struct {
 	live bool
 }
 
-// deliverNew sends unseen entries oldest-first;
-// each is marked seen only after at least one chat receives it.
+// deliverNew sends unseen entries oldest-first.
 func (bot *Bot) deliverNew(ctx context.Context, feedURL string, feed *gofeed.Feed, chats []store.ChatFeed) {
 	// Feeds list newest-first; reverse so messages appear chronologically in chat.
 	for _, item := range slices.Backward(feed.Items) {
