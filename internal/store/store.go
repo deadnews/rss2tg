@@ -35,31 +35,6 @@ type Sub struct {
 	Include []string `json:"include,omitempty"`
 }
 
-func decodeSub(url string, v []byte) (Sub, error) {
-	sub := Sub{URL: url}
-	if err := json.Unmarshal(v, &sub); err != nil {
-		return Sub{}, fmt.Errorf("decode sub %q: %w", url, err)
-	}
-	return sub, nil
-}
-
-// collectSubs decodes every subscription in a chat bucket.
-func collectSubs(chat *bolt.Bucket) ([]Sub, error) {
-	var subs []Sub
-	err := chat.ForEach(func(k, v []byte) error {
-		sub, err := decodeSub(string(k), v)
-		if err != nil {
-			return err
-		}
-		subs = append(subs, sub)
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("iterate subscriptions: %w", err)
-	}
-	return subs, nil
-}
-
 // New opens a bbolt database and creates top-level buckets.
 func New(path string) (*Store, error) {
 	db, err := bolt.Open(path, 0o600, &bolt.Options{Timeout: 1 * time.Second})
@@ -131,26 +106,6 @@ func (s *Store) RemoveSub(chatID int64, threadID int, feedURL string) (bool, err
 	return existed, nil
 }
 
-// ListSubs returns all subscriptions for a chat topic.
-func (s *Store) ListSubs(chatID int64, threadID int) ([]Sub, error) {
-	var subs []Sub
-
-	err := s.db.View(func(tx *bolt.Tx) error {
-		chat := tx.Bucket(bucketSubs).Bucket(chatKey(chatID, threadID))
-		if chat == nil {
-			return nil
-		}
-		var err error
-		subs, err = collectSubs(chat)
-		return err
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list subscriptions: %w", err)
-	}
-
-	return subs, nil
-}
-
 // ChatFeed pairs a chat topic with the subscription it delivers.
 type ChatFeed struct {
 	ChatID   int64
@@ -163,33 +118,19 @@ func (sub *Sub) ChatFeed(chatID int64, threadID int) ChatFeed {
 	return ChatFeed{ChatID: chatID, ThreadID: threadID, Sub: *sub}
 }
 
+// ListSubs returns all subscriptions for a chat topic.
+func (s *Store) ListSubs(chatID int64, threadID int) ([]ChatFeed, error) {
+	return s.scanSubs(chatKey(chatID, threadID))
+}
+
+// ChatSubs returns all subscriptions across every topic of a chat.
+func (s *Store) ChatSubs(chatID int64) ([]ChatFeed, error) {
+	return s.scanSubs(chatPrefix(chatID))
+}
+
 // AllSubs returns every subscription across all chats and topics.
 func (s *Store) AllSubs() ([]ChatFeed, error) {
-	var subs []ChatFeed
-
-	err := s.db.View(func(tx *bolt.Tx) error {
-		buckets := tx.Bucket(bucketSubs)
-		return buckets.ForEach(func(k, _ []byte) error {
-			chatID, threadID := parseChatKey(k)
-			chat := buckets.Bucket(k)
-			if chat == nil {
-				return nil
-			}
-			return chat.ForEach(func(url, v []byte) error {
-				sub, err := decodeSub(string(url), v)
-				if err != nil {
-					return err
-				}
-				subs = append(subs, sub.ChatFeed(chatID, threadID))
-				return nil
-			})
-		})
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list all subscriptions: %w", err)
-	}
-
-	return subs, nil
+	return s.scanSubs(nil)
 }
 
 // AllFeeds returns a map of feed URL → list of subscribed chats with their options.
@@ -205,28 +146,27 @@ func (s *Store) AllFeeds() (map[string][]ChatFeed, error) {
 	return feeds, nil
 }
 
-// ChatSubs returns all subscriptions across every topic of a chat.
-func (s *Store) ChatSubs(chatID int64) ([]Sub, error) {
-	prefix := chatPrefix(chatID)
-	var subs []Sub
+// scanSubs returns the subscriptions of every chat topic whose key starts with prefix.
+func (s *Store) scanSubs(prefix []byte) ([]ChatFeed, error) {
+	var subs []ChatFeed
 	err := s.db.View(func(tx *bolt.Tx) error {
 		root := tx.Bucket(bucketSubs)
 		cur := root.Cursor()
-		for k, _ := cur.Seek(prefix); bytes.HasPrefix(k, prefix); k, _ = cur.Next() {
-			chat := root.Bucket(k)
-			if chat == nil {
-				continue
+		for k, _ := cur.Seek(prefix); k != nil && bytes.HasPrefix(k, prefix); k, _ = cur.Next() {
+			chatID, threadID := parseChatKey(k)
+			topic := root.Bucket(k).Cursor()
+			for url, v := topic.First(); url != nil; url, v = topic.Next() {
+				sub := Sub{URL: string(url)}
+				if err := json.Unmarshal(v, &sub); err != nil {
+					return fmt.Errorf("decode sub %q: %w", url, err)
+				}
+				subs = append(subs, sub.ChatFeed(chatID, threadID))
 			}
-			topicSubs, err := collectSubs(chat)
-			if err != nil {
-				return err
-			}
-			subs = append(subs, topicSubs...)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list chat subscriptions: %w", err)
+		return nil, fmt.Errorf("list subscriptions: %w", err)
 	}
 	return subs, nil
 }

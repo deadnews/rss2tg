@@ -325,7 +325,7 @@ func (bot *Bot) handleList(ctx context.Context, s scope) {
 		return
 	}
 
-	var subs []store.Sub
+	var subs []store.ChatFeed
 	var err error
 	// From a forum's General topic, list every topic's subs.
 	if s.general {
@@ -349,7 +349,7 @@ func (bot *Bot) handleList(ctx context.Context, s scope) {
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		writeSub(&b, &subs[i])
+		writeSub(&b, &subs[i].Sub)
 	}
 
 	bot.reply(ctx, s, b.String())
