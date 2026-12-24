@@ -43,19 +43,10 @@ func TruncateHTML(s string, limit int) string {
 		count += units
 		i += size
 	}
-	if count <= limit || cut < 0 {
+	if count <= limit {
 		return s
 	}
-
-	var b strings.Builder
-	b.WriteString(s[:cut])
-	b.WriteString("…")
-	for _, name := range slices.Backward(cutOpen) {
-		b.WriteString("</")
-		b.WriteString(name)
-		b.WriteString(">")
-	}
-	return b.String()
+	return s[:cut] + "…" + closingTags(cutOpen)
 }
 
 // applyTag pushes an opening tag name onto the stack or pops on a closing tag.
@@ -85,12 +76,11 @@ func closeOpenTags(s string) string {
 		open = applyTag(open, tag)
 		rest = next
 	}
-	if len(open) == 0 {
-		return s
-	}
+	return s + closingTags(open)
+}
 
+func closingTags(open []string) string {
 	var b strings.Builder
-	b.WriteString(s)
 	for _, name := range slices.Backward(open) {
 		b.WriteString("</")
 		b.WriteString(name)

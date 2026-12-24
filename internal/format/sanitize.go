@@ -300,7 +300,7 @@ func anchorHref(z *xhtml.Tokenizer, hasAttr bool) string {
 
 // escapeText turns no-break spaces into plain ones and escapes HTML specials.
 func escapeText(s string) string {
-	return html.EscapeString(strings.ReplaceAll(s, " ", " "))
+	return html.EscapeString(strings.ReplaceAll(s, "\u00a0", " "))
 }
 
 // allowedScheme reports whether href is safe to render as a Telegram link.
