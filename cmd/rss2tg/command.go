@@ -185,6 +185,9 @@ func (bot *Bot) handleSub(ctx context.Context, s scope, args []string) {
 	}
 
 	sub.URL, sub.Title = url, feed.Title
+	cf := sub.ChatFeed(s.chatID, s.threadID)
+	// Before AddSub: a feed check may deliver as soon as the sub is stored.
+	bot.markBacklog(url, feed, &cf)
 	existed, err := bot.store.AddSub(s.chatID, s.threadID, &sub)
 	if err != nil {
 		slog.Error("Failed to add subscription", "error", err)
@@ -199,15 +202,13 @@ func (bot *Bot) handleSub(ctx context.Context, s scope, args []string) {
 	bot.reply(ctx, s, fmt.Sprintf("%s %s (%s)", verb, html.EscapeString(url), sub.Format))
 
 	// Deliver to every chat subscribed to the URL.
-	// Updates are capped like new subs: dropping latest exposes held-back releases.
-	cf := sub.ChatFeed(s.chatID, s.threadID)
 	chats := []store.ChatFeed{cf}
 	if feeds, err := bot.store.AllFeeds(); err == nil {
 		chats = feeds[url]
 	} else {
 		slog.Error("Failed to get feeds", "error", err)
 	}
-	bot.deliverInitialEntries(ctx, url, feed, &cf, chats)
+	bot.deliverNew(ctx, url, feed, chats)
 }
 
 // forumTopicFor returns the feed's existing topic or creates one named after it.
@@ -243,9 +244,8 @@ func (bot *Bot) clearTopicCreationPin(ctx context.Context, msg *telegram.Message
 	}
 }
 
-// deliverInitialEntries delivers the newest initialSendLimit entries the
-// subscriber's filters accept and marks the rest seen, to avoid flooding.
-func (bot *Bot) deliverInitialEntries(ctx context.Context, feedURL string, feed *gofeed.Feed, chat *store.ChatFeed, chats []store.ChatFeed) {
+// markBacklog marks all but the newest initialSendLimit accepted entries seen.
+func (bot *Bot) markBacklog(feedURL string, feed *gofeed.Feed, chat *store.ChatFeed) {
 	remaining := initialSendLimit
 	for _, item := range feed.Items {
 		if remaining > 0 && accepts(item, chat) {
@@ -256,7 +256,6 @@ func (bot *Bot) deliverInitialEntries(ctx context.Context, feedURL string, feed 
 			slog.Error("Failed to mark seen", "url", feedURL, "error", err)
 		}
 	}
-	bot.deliverNew(ctx, feedURL, feed, chats)
 }
 
 func (bot *Bot) handleUnsub(ctx context.Context, s scope, args []string) {

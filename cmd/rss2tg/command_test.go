@@ -1,8 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -752,6 +755,33 @@ func TestHandleSubResubCapsBacklog(t *testing.T) {
 	tb.resetSent()
 	tb.bot.checkFeeds(t.Context())
 	assert.Empty(t, tb.getSent(), "the rest of the backlog is marked seen")
+}
+
+func TestHandleSubCapsBacklogDuringFeedCheck(t *testing.T) {
+	tb := newTestBotEnv(t)
+	var items strings.Builder
+	for i := range 5 {
+		fmt.Fprintf(&items, "<item><title>P%d</title><guid>%d</guid></item>", i, i)
+	}
+	tb.serveXML("/feed.xml", []byte(`<rss version="2.0"><channel>`+items.String()+`</channel></rss>`))
+
+	var entries atomic.Int32
+	tb.mux.HandleFunc("/bottest-token/sendMessage", func(w http.ResponseWriter, r *http.Request) {
+		var msg struct {
+			Text string `json:"text"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&msg)
+		if strings.HasPrefix(msg.Text, "Subscribed") {
+			tb.bot.checkFeeds(r.Context())
+		} else {
+			entries.Add(1)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	})
+
+	tb.command(t, "/sub "+tb.ts.URL+"/feed.xml")
+
+	assert.EqualValues(t, initialSendLimit, entries.Load())
 }
 
 func TestHandleListRendersFilters(t *testing.T) {

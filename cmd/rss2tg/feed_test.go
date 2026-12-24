@@ -269,7 +269,8 @@ func TestSubscribeFeedSendsOnlyLatest(t *testing.T) {
 	feed, err := tb.bot.parseFeed(t.Context(), feedURL, false)
 	require.NoError(t, err)
 	chat := store.ChatFeed{ChatID: 100, Format: "link"}
-	tb.bot.deliverInitialEntries(t.Context(), feedURL, feed, &chat, []store.ChatFeed{chat})
+	tb.bot.markBacklog(feedURL, feed, &chat)
+	tb.bot.deliverNew(t.Context(), feedURL, feed, []store.ChatFeed{chat})
 
 	sent := tb.getSent()
 	require.Len(t, sent, initialSendLimit)
@@ -301,7 +302,8 @@ func TestSubscribeInitialSendSkipsFilteredEntries(t *testing.T) {
 	feed, err := tb.bot.parseFeed(t.Context(), feedURL, false)
 	require.NoError(t, err)
 	chat := store.ChatFeed{ChatID: 100, Format: "link", Exclude: []string{"skip"}}
-	tb.bot.deliverInitialEntries(t.Context(), feedURL, feed, &chat, []store.ChatFeed{chat})
+	tb.bot.markBacklog(feedURL, feed, &chat)
+	tb.bot.deliverNew(t.Context(), feedURL, feed, []store.ChatFeed{chat})
 
 	sent := tb.getSent()
 	require.Len(t, sent, initialSendLimit)
