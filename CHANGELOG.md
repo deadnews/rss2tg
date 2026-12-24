@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.3.4](https://github.com/deadnews/rss2tg/compare/v0.3.3...v0.3.4) - 2026-12-24
+
+### Bug fixes
+
+- _(command)_ mark the backlog seen before storing a sub - ([27baa79](https://github.com/deadnews/rss2tg/commit/27baa79de6aba39ae757569f02b3577781938740))
+
+### Refactor
+
+- _(command)_ list every `/sub` flag in one switch - ([e930df0](https://github.com/deadnews/rss2tg/commit/e930df078ed25a3806c2a17e200c3c1c396fbba3))
+- _(command)_ load every `/list` scope in one place - ([f5d3e74](https://github.com/deadnews/rss2tg/commit/f5d3e74debc7e9a29e9a892b7ed351e65a609b9d))
+- _(format)_ share the tag-closing loop - ([73b68fb](https://github.com/deadnews/rss2tg/commit/73b68fb51e4151c8523c13c3aba01b7e6a364277))
+- _(store)_ read subscriptions through one prefix scan - ([e3d4e63](https://github.com/deadnews/rss2tg/commit/e3d4e63e70ac770d28cb8d2d6c299d2ded31eb42))
+
+### Documentation
+
+- correct help and comments that misstate behavior - ([cd679ca](https://github.com/deadnews/rss2tg/commit/cd679ca2b6085c764cbde162e101ab95e9fbb111))
+
+### Testing
+
+- assert delivery target, polling offset and config values - ([2fcfaa6](https://github.com/deadnews/rss2tg/commit/2fcfaa6a17ea694bcc3ec5f2086da46c475df1e2))
+
+### Chores
+
+- _(goreleaser)_ build for windows - ([b75d70a](https://github.com/deadnews/rss2tg/commit/b75d70a486090f43e6abc5bb254fff8cb2bf304f))
+
 ## [0.3.3](https://github.com/deadnews/rss2tg/compare/v0.3.2...v0.3.3) - 2026-12-16
 
 ### Chores
